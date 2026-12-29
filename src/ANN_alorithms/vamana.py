@@ -24,8 +24,8 @@ class SimpleVamana:
         """欧氏距离。"""
         return float(np.linalg.norm(a - b))
 
-    def _distance_to_query(self, q):
-        return np.linalg.norm(self.X - q, axis=1)
+    def _distance_to_query(self, q, nodes):
+        return np.linalg.norm(self.X[nodes] - q, axis=1)
 
     def robust_prune(self, p, candidates, alpha=None, limit=None):
         """合并已有出邻居，并按 alpha * d(p*, p') <= d(p, p') 裁剪。"""
@@ -61,7 +61,8 @@ class SimpleVamana:
         L = self.L_search if L is None else int(L)
         if L < 1 or not 0 <= entry < len(self.X):
             raise ValueError("entry 必须有效，L 必须为正数")
-        distances = self._distance_to_query(q)
+        # 仅计算本次搜索发现的节点。候选被截断后再次出现时，仍可复用距离。
+        distances = {entry: self._distance_to_query(q, [entry])[0]}
         # search_list 是当前最好候选，已展开和未展开节点共同占用 L 个位置。
         search_list = {entry: float(distances[entry])}
         expanded = set()
@@ -73,6 +74,9 @@ class SimpleVamana:
             node = min(unexpanded, key=lambda i: search_list[i])
             expanded.add(node)
             expansion_order.append(node)
+            unseen = [nb for nb in self.graph[node] if nb not in distances]
+            if unseen:
+                distances.update(zip(unseen, self._distance_to_query(q, unseen)))
             for nb in self.graph[node]:
                 search_list[nb] = float(distances[nb])
             # 截断发生在合并已展开/未展开节点之后；未展开节点若以后再次
